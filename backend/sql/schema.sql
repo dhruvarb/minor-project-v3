@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS parking_lots (
     longitude DOUBLE PRECISION,
     has_ev BOOLEAN DEFAULT FALSE,
     total_capacity INTEGER DEFAULT 0,
+    capacity_breakdown JSONB DEFAULT '{}'::jsonb,
+    city TEXT,
     documents JSONB DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );

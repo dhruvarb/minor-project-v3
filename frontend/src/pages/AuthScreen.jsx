@@ -1,34 +1,100 @@
 // src/pages/AuthScreen.jsx
-import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import NavBar from "../components/NavBar";
+import { useMemo, useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import NavBar from '../components/NavBar';
+import { authApi } from '../services/api.js';
 
 const fields = {
   signup: [
-    { id: "name", label: "Full Name" },
-    { id: "email", label: "Email Address" },
-    { id: "password", label: "Password", type: "password" },
-    { id: "phone", label: "Contact Number" },
+    { id: 'name', label: 'Full Name' },
+    { id: 'email', label: 'Email Address' },
+    { id: 'password', label: 'Password', type: 'password' },
+    { id: 'phone', label: 'Contact Number' },
   ],
   login: [
-    { id: "email", label: "Email Address" },
-    { id: "password", label: "Password", type: "password" },
+    { id: 'email', label: 'Email Address' },
+    { id: 'password', label: 'Password', type: 'password' },
   ],
 };
 
 export default function AuthScreen() {
   const [params] = useSearchParams();
-  const role = params.get("role") || "user";
-  const [mode, setMode] = useState("login");
+  const navigate = useNavigate();
+  const role = params.get('role') || 'user';
+  const [mode, setMode] = useState('login');
+  const [formValues, setFormValues] = useState({
+    name: '',
+    email: '',
+    password: '',
+    phone: '',
+  });
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
 
   const title = useMemo(
-    () => (role === "admin" ? "Admin Portal" : "User Portal"),
+    () => (role === 'admin' ? 'Admin Portal' : 'User Portal'),
     [role]
   );
   const subtitle =
-    role === "admin"
-      ? "Manage slot inventory, pricing, amenities, and vehicle analytics."
-      : "Book verified parking spots with flexible plans and EV filters.";
+    role === 'admin'
+      ? 'Manage slot inventory, pricing, amenities, and vehicle analytics.'
+      : 'Book verified parking spots with flexible plans and EV filters.';
+
+  useEffect(() => {
+    setFormValues({ name: '', email: '', password: '', phone: '' });
+    setErrorMessage('');
+    setSuccessMessage('');
+  }, [mode, role]);
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormValues((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setErrorMessage('');
+    setSuccessMessage('');
+    setLoading(true);
+    try {
+      const payload =
+        mode === 'signup'
+          ? {
+              fullName: formValues.name,
+              email: formValues.email,
+              password: formValues.password,
+              phone: formValues.phone || undefined,
+              role,
+            }
+          : {
+              email: formValues.email,
+              password: formValues.password,
+            };
+
+      const response =
+        mode === 'signup'
+          ? await authApi.signup(payload)
+          : await authApi.login(payload);
+
+      const { token, user } = response;
+      localStorage.setItem('pe_token', token);
+      localStorage.setItem('pe_user', JSON.stringify(user));
+
+      if (mode === 'signup') {
+        setSuccessMessage('Account created! Redirecting...');
+      }
+
+      const destination = user.role === 'admin' ? '/admin' : '/user';
+      setTimeout(() => {
+        navigate(destination, { replace: true });
+      }, mode === 'signup' ? 800 : 0);
+    } catch (error) {
+      setErrorMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <>
@@ -63,27 +129,27 @@ export default function AuthScreen() {
 
           <section className="rounded-[32px] bg-white p-10 text-brandNight shadow-2xl space-y-6">
             <div className="flex gap-4 bg-brandSand/40 rounded-2xl p-1">
-              {["login", "signup"].map((tab) => (
+              {['login', 'signup'].map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setMode(tab)}
                   className={`flex-1 py-3 rounded-2xl font-semibold transition-all ${
                     mode === tab
-                      ? "bg-brandNight text-white"
-                      : "text-brandNight/60"
+                      ? 'bg-brandNight text-white'
+                      : 'text-brandNight/60'
                   }`}
                 >
-                  {tab === "login" ? "Login" : "Create Account"}
+                  {tab === 'login' ? 'Login' : 'Create Account'}
                 </button>
               ))}
             </div>
 
-            <form className="space-y-5">
+            <form className="space-y-5" onSubmit={handleSubmit}>
               {fields[mode].map((field) => (
                 <div key={field.id}>
                   <label className="block text-sm font-medium text-brandNight/70 mb-2">
                     {field.label}
-                    {role === "admin" && field.id === "email" && (
+                    {role === 'admin' && field.id === 'email' && (
                       <span className="text-brandIris ml-1">*</span>
                     )}
                   </label>
@@ -91,11 +157,15 @@ export default function AuthScreen() {
                     type={field.type || "text"}
                     className="w-full border border-brandNight/10 rounded-2xl px-4 py-3 bg-brandSand/30 focus:ring-2 focus:ring-brandIris focus:outline-none"
                     placeholder={field.label}
+                    name={field.id}
+                    value={formValues[field.id] || ""}
+                    onChange={handleChange}
+                    required={field.id !== "phone"}
                   />
                 </div>
               ))}
 
-              {role === "admin" && mode === "signup" && (
+              {role === 'admin' && mode === 'signup' && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-brandNight/70">
                     Parking Space Documents
@@ -112,8 +182,23 @@ export default function AuthScreen() {
                 </div>
               )}
 
-              <button className="w-full bg-brandSky text-brandNight font-semibold py-3 rounded-2xl hover:bg-brandIris hover:text-white transition-all">
-                {mode === "login" ? "Sign In Securely" : "Create Account"}
+              {errorMessage && (
+                <p className="text-sm text-rose-500 font-medium">{errorMessage}</p>
+              )}
+              {successMessage && (
+                <p className="text-sm text-emerald-600 font-medium">{successMessage}</p>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-brandSky text-brandNight font-semibold py-3 rounded-2xl hover:bg-brandIris hover:text-white transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {loading
+                  ? "Please wait..."
+                  : mode === "login"
+                  ? "Sign In Securely"
+                  : "Create Account"}
               </button>
             </form>
           </section>
